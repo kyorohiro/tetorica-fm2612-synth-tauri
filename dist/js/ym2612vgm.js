@@ -27,6 +27,7 @@ import {
  * @property {number} ym2413Clock
  * @property {number} ym2203Clock
  * @property {number} ym2608Clock
+ * @property {number} rf5c68Clock
  * @property {number} rf5c164Clock
  * @property {number} wonderswanClock
  * @property {number} pokeyClock Raw POKEY clock; bit 30 selects two instances.
@@ -45,6 +46,7 @@ import {
 /**
  * @typedef {Object} Ym2612WriteEvent
  * @property {"ym2612-write"} type
+ * @property {number} [chipIndex]
  * @property {0|1} port
  * @property {number} register
  * @property {number} value
@@ -60,20 +62,22 @@ import {
 /**
  * @typedef {Object} Ym2608WriteEvent
  * @property {"ym2608-write"} type
+ * @property {number} [chipIndex]
  * @property {0|1} port
  * @property {number} register
  * @property {number} value
  */
 
 /** @typedef {{ type: "ym2413-write", register: number, value: number }} Ym2413WriteEvent */
-/** @typedef {{ type: "ym2610-write", port: 0|1, register: number, value: number }} Ym2610WriteEvent */
-/** @typedef {{ type: "rf5c164-write", register: number, value: number, chipIndex: number } | { type: "rf5c164-memory-write", offset: number, value: number, chipIndex: number } | { type: "rf5c164-data", offset: number, data: Uint8Array, chipIndex: number }} Rf5c164Event */
+/** @typedef {{ type: "ym2610-write", chipIndex?: number, port: 0|1, register: number, value: number }} Ym2610WriteEvent */
+/** @typedef {{ type: "rf5c164-write" | "rf5c68-write", register: number, value: number, chipIndex: number } | { type: "rf5c164-memory-write" | "rf5c68-memory-write", offset: number, value: number, chipIndex: number } | { type: "rf5c164-data" | "rf5c68-data", offset: number, data: Uint8Array, chipIndex: number }} Rf5c164Event */
 /** @typedef {{ type: "ym2608-adpcm-b-data", data: Uint8Array, offset: number, memorySize: number, chipIndex: number }} Ym2608AdpcmBDataEvent */
 /** @typedef {{ type: "pokey-write", register: number, value: number, chipIndex: number }} PokeyWriteEvent */
 
 /**
  * @typedef {Object} SegaPsgWriteEvent
  * @property {"psg-write"} type
+ * @property {number} [chipIndex]
  * @property {number} value
  */
 
@@ -263,6 +267,7 @@ export class Ym2612VGM {
     const ym2203Clock = extendedClock(0x44);
     const ym2608Clock = extendedClock(0x48);
     const ym2610Clock = extendedClock(0x4c);
+    const rf5c68Clock = version >= 0x151 ? extendedClock(0x40) : 0;
     const rf5c164Clock = version >= 0x151 ? extendedClock(0x6c) : 0;
     const pwmClock = version >= 0x151 ? extendedClock(0x70) : 0;
     const ym3526Clock = version >= 0x151 ? extendedClock(0x54) : 0;
@@ -280,6 +285,14 @@ export class Ym2612VGM {
     const ay8910Flags = version >= 0x151 ? headerByte(0x79) : 0;
     const y8950Clock = version >= 0x151 ? extendedClock(0x58) : 0;
     const huc6280Clock = version >= 0x161 ? extendedClock(0xa4) : 0;
+    const c352Clock = version >= 0x171 ? extendedClock(0xdc) : 0;
+    const c352Divider = c352Clock ? this.bytes[0xd6] : 0;
+    const c140Clock = version >= 0x161 ? extendedClock(0xa8) : 0;
+    const c140Banking = c140Clock ? this.bytes[0x96] : 0;
+    const k054539Clock = version >= 0x161 ? extendedClock(0xa0) : 0;
+    const k054539Flags = k054539Clock ? this.bytes[0x95] : 0;
+    const k053260Clock = version >= 0x161 ? extendedClock(0xac) : 0;
+    const qsoundClock = version >= 0x161 ? extendedClock(0xb4) : 0;
     const pokeyClock = version >= 0x161 ? extendedClock(0xb0) : 0;
     const wonderswanClock = version >= 0x171 ? extendedClock(0xc0) : 0;
     const msm5205Clock = version >= 0x172 ? extendedClock(0xf0) : 0;
@@ -299,11 +312,11 @@ export class Ym2612VGM {
       ym2612Clock,
       ym2413Clock, ym2151Clock, ym3526Clock, ym3812Clock, ymf262Clock, ymf278bClock, segaPcmClock,
       segaPcmBankShift, segaPcmBankMask,
-      ay8910Clock, ay8910Type, ay8910Flags, y8950Clock, k051649Clock, huc6280Clock, pokeyClock, wonderswanClock, msm5205Clock, msm5205Flags, nesApuClock, gameBoyDmgClock, okim6295Clock, okim6258Clock, okim6258Flags,
+      ay8910Clock, ay8910Type, ay8910Flags, y8950Clock, k051649Clock, huc6280Clock, c352Clock, c352Divider, c140Clock, c140Banking, k054539Clock, k054539Flags, k053260Clock, qsoundClock, pokeyClock, wonderswanClock, msm5205Clock, msm5205Flags, nesApuClock, gameBoyDmgClock, okim6295Clock, okim6258Clock, okim6258Flags,
       ym2203Clock,
       ym2608Clock,
       ym2610Clock,
-      rf5c164Clock,
+      rf5c68Clock, rf5c164Clock,
       pwmClock,
       psgClock,
       totalSamples,
@@ -374,6 +387,28 @@ export class Ym2612VGM {
       });
     });
     return blocks;
+  }
+
+  // Some early PWM-only mono stream logs write the interrupt period but omit
+  // speaker routing throughout. A later explicit mute must still take effect.
+  usesLegacyPwmMonoRouting() {
+    if (this.legacyPwmMonoRouting !== undefined) return this.legacyPwmMonoRouting;
+    let mono = false, control = false, compatible = this.header.version <= 0x160 &&
+      this.header.pwmClock > 0 && !Object.entries(this.header).some(([key,hz]) => key.endsWith('Clock') && key !== 'pwmClock' && hz);
+    if (compatible) this.#scanRawCommands((command, pos) => {
+      const register = this.bytes[pos+1] >> 4;
+      if (command === 0xb2 && register === 0) {
+        control = true;
+        if (((this.bytes[pos+1] & 15) << 8 | this.bytes[pos+2]) !== 0x300) compatible = false;
+      }
+      if (command === 0x90 && this.bytes[pos+2] === 0x11) {
+        if (this.bytes[pos+4] === 4) mono = true;
+        else compatible = false;
+      }
+      if (command === 0xb2 && (register === 2 || register === 3)) compatible = false;
+    });
+    this.legacyPwmMonoRouting = compatible && mono && control;
+    return this.legacyPwmMonoRouting;
   }
 
   /**
@@ -485,11 +520,12 @@ export class Ym2612VGM {
 
     const command = this.bytes[this.position];
     switch (command) {
+      case 0x30:
       case 0x50: {
         this.#ensureAvailable(2);
         const value = this.bytes[this.position + 1];
         this.position += 2;
-        return { type: "psg-write", value };
+        return command === 0x30 ? {type:"psg-write",value,chipIndex:1} : {type:"psg-write",value};
       }
       case 0xa0: {
         this.#ensureAvailable(3);
@@ -521,6 +557,21 @@ export class Ym2612VGM {
         this.position += 3;
         return { type: "ym3526-write", register, value, chipIndex: command === 0xab ? 1 : 0 };
       }
+      case 0xe1: {
+        this.#ensureAvailable(5);
+        const address = this.view.getUint16(this.position+1,false);
+        const value = this.view.getUint16(this.position+3,false);
+        this.position += 5;
+        return {type:'c352-write',register:address&0x7fff,value,chipIndex:address>>>15};
+      }
+      case 0xd4:
+      case 0xd3: {
+        this.#ensureAvailable(4);
+        const address = this.view.getUint16(this.position+1,false);
+        const value = this.bytes[this.position+3];
+        this.position += 4;
+        return {type:command === 0xd4 ? 'c140-write' : 'k054539-write',register:address & 0x7fff,value,chipIndex:address >>> 15};
+      }
       case 0xd2: {
         // 0xD2 pp aa dd: SCC1 port pp, write value dd to register aa (VGM spec).
         // `port` selects the write group (waveform/frequency/volume/keyon/
@@ -530,6 +581,13 @@ export class Ym2612VGM {
         const register = this.bytes[this.position + 2], value = this.bytes[this.position + 3];
         this.position += 4;
         return { type: "k051649-write", port: port & 0x7f, register, value, chipIndex: port >>> 7 };
+      }
+      case 0xc4: {
+        this.#ensureAvailable(4);
+        const value = this.view.getUint16(this.position + 1, false);
+        const register = this.bytes[this.position + 3];
+        this.position += 4;
+        return {type:'qsound-write', register, value};
       }
       case 0xc0: {
         // 0xC0 aaaa dd: Sega PCM, write value dd to memory offset aaaa (VGM spec).
@@ -575,6 +633,15 @@ export class Ym2612VGM {
         const value = this.bytes[this.position + 2];
         this.position += 3;
         return { type: "ym2413-write", register, value, ...(command === 0xa1 ? {chipIndex:1} : {}) };
+      }
+      case 0xa2: case 0xa3:
+      case 0xa6: case 0xa7:
+      case 0xa8: case 0xa9: {
+        this.#ensureAvailable(3);
+        const register = this.bytes[this.position + 1], value = this.bytes[this.position + 2];
+        this.position += 3;
+        const type = command < 0xa6 ? 'ym2612-write' : command < 0xa8 ? 'ym2608-write' : 'ym2610-write';
+        return {type, register, value, port:command & 1, chipIndex:1};
       }
       case 0x52: {
         this.#ensureAvailable(3);
@@ -626,12 +693,19 @@ export class Ym2612VGM {
         this.position += 3;
         return { type: "pwm-write", register: packed >> 4, value };
       }
+      case 0xba: {
+        this.#ensureAvailable(3);
+        const reg = this.bytes[this.position+1], value = this.bytes[this.position+2];
+        this.position += 3;
+        return {type:'k053260-write',register:reg & 127,value,chipIndex:reg >>> 7};
+      }
+      case 0xb0:
       case 0xb1: {
         this.#ensureAvailable(3);
         const register = this.bytes[this.position + 1];
         const value = this.bytes[this.position + 2];
         this.position += 3;
-        return { type: "rf5c164-write", register: register & 0x7f, value, chipIndex: register >>> 7 };
+        return { type: command===0xb0?"rf5c68-write":"rf5c164-write", register: register & 0x7f, value, chipIndex: register >>> 7 };
       }
       case 0x32: {
         this.#ensureAvailable(2);
@@ -680,13 +754,14 @@ export class Ym2612VGM {
         this.position += 4;
         return {type:'wonderswan-memory-write', offset, value, chipIndex:high >>> 7};
       }
+      case 0xc1:
       case 0xc2: {
         this.#ensureAvailable(4);
         const offset = readUint16LE(this.view, this.position + 1);
         const value = this.bytes[this.position + 3];
-        if (offset > 0xfff) throw new RangeError("RF5C164 memory window exceeds 4 KiB");
+        if (offset > 0xfff) throw new RangeError((command === 0xc1 ? "RF5C68" : "RF5C164") + " memory window exceeds 4 KiB");
         this.position += 4;
-        return { type: "rf5c164-memory-write", offset, value, chipIndex: 0 };
+        return { type: command===0xc1?"rf5c68-memory-write":"rf5c164-memory-write", offset, value, chipIndex: 0 };
       }
       case 0xb4: {
         this.#ensureAvailable(3);
@@ -711,16 +786,17 @@ export class Ym2612VGM {
           this.position+=7+size;
           return {type:'nes-apu-data',offset,data,chipIndex:rawSize >>> 31};
         }
-        if (dataType === 0xc1) {
-          if (size < 2) throw new Error("Invalid RF5C164 RAM block header");
+        if (dataType === 0xc0 || dataType === 0xc1) {
+          const chipName = dataType === 0xc0 ? "RF5C68" : "RF5C164";
+          if (size < 2) throw new Error("Invalid " + chipName + " RAM block header");
           const offset = readUint16LE(this.view, this.position + 7);
           const data = this.bytes.slice(this.position + 9, this.position + 7 + size);
-          if (data.length > 65536 - offset) throw new RangeError("RF5C164 RAM block range");
+          if (data.length > 65536 - offset) throw new RangeError(chipName + " RAM block range");
           this.position += 7 + size;
-          return { type: "rf5c164-data", offset, data, chipIndex: rawSize >>> 31 };
+          return { type: dataType===0xc0?"rf5c68-data":"rf5c164-data", offset, data, chipIndex: rawSize >>> 31 };
         }
-        if (dataType === 0x02 && rawSize >>> 31) {
-          this.#warn("Skipping data for unsupported second RF5C164 chip");
+        if ((dataType === 1 || dataType === 2) && rawSize >>> 31) {
+          this.#warn("Skipping data for unsupported second " + (dataType === 1 ? "RF5C68" : "RF5C164") + " chip");
           this.position += 7 + size;
           return this.step();
         }
@@ -743,6 +819,26 @@ export class Ym2612VGM {
           const data = this.bytes.slice(this.position+15,this.position+7+size);
           this.position += 7+size;
           return { type:'ym2610-rom-data', romType:dataType-0x82, data, offset, memorySize, chipIndex:rawSize >>> 31 };
+        }
+        if (dataType === 0x92 || dataType === 0x8d || dataType === 0x8e || dataType === 0x8c) {
+          const chip = dataType === 0x92 ? 'c352' : dataType === 0x8d ? 'c140' : dataType === 0x8c ? 'k054539' : 'k053260';
+          if (size < 8) throw new Error('Invalid '+chip.toUpperCase()+' ROM block header');
+          const memorySize = readUint32LE(this.view,this.position+7);
+          const offset = readUint32LE(this.view,this.position+11);
+          if (offset > memorySize || size-8 > memorySize-offset) throw new RangeError('Invalid '+chip.toUpperCase()+' ROM range');
+          const data = this.bytes.subarray(this.position+15,this.position+7+size);
+          this.position += 7+size;
+          return {type:chip+'-rom-data',data,offset,memorySize,chipIndex:rawSize >>> 31};
+        }
+        if (dataType === 0x8f) {
+          if (size < 8 || rawSize >>> 31) throw new Error('Invalid or dual QSound ROM block');
+          const memorySize = readUint32LE(this.view,this.position+7);
+          const offset = readUint32LE(this.view,this.position+11);
+          if (memorySize > 0x1000000 || offset > memorySize || size-8 > memorySize-offset)
+            throw new RangeError('Unsupported QSound ROM range (preview limit 16 MiB)');
+          const data = this.bytes.subarray(this.position+15,this.position+7+size);
+          this.position += 7+size;
+          return {type:'qsound-rom-data', data, offset, memorySize};
         }
         if (dataType === 0x8b) {
           if (size < 8) throw new Error('Invalid OKIM6295 ROM block header');
@@ -801,17 +897,17 @@ export class Ym2612VGM {
       this.#ensureAvailable(12);
       if (this.bytes[this.position + 1] !== 0x66) throw new Error("Invalid PCM RAM write header");
       const dataType = this.bytes[this.position + 2];
-      if ((dataType & 0x7f) === 2) {
+      if ([1,2].includes(dataType & 0x7f)) {
         const offset = readUint24LE(this.bytes, this.position + 6);
         const readOffset = readUint24LE(this.bytes, this.position + 3);
         const size = readUint24LE(this.bytes, this.position + 9) || 0x1000000;
         const chipIndex = dataType >>> 7;
-        const bank = this.dataBanks.get(2);
+        const bank = this.dataBanks.get(dataType & 0x7f);
         if (!chipIndex && (!bank || readOffset > bank.length || size > bank.length - readOffset || offset > 65536 || size > 65536 - offset)) {
-          throw new RangeError("RF5C164 PCM RAM transfer range");
+          throw new RangeError(((dataType & 127) === 1 ? "RF5C68" : "RF5C164") + " PCM RAM transfer range");
         }
         this.position += 12;
-        return { type: "rf5c164-data", offset, data: chipIndex ? new Uint8Array() : bank.slice(readOffset, readOffset + size), chipIndex };
+        return { type: (dataType&127)===1?"rf5c68-data":"rf5c164-data", offset, data: chipIndex ? new Uint8Array() : bank.slice(readOffset, readOffset + size), chipIndex };
       }
       this.#storePcmRamWrite(this.position);
       this.position += 12;
@@ -874,6 +970,18 @@ export class Ym2612VGM {
    */
   playStep(targets) {
     const event = this.step();
+    if (event.chipIndex === 1) {
+      const chip = {'gameboy-dmg-write':'gameboyDmg','ym2612-write':'ym2612','ym2608-write':'ym2608',
+        'ym2610-write':'ym2610','ym2608-adpcm-b-data':'ym2608','ym2610-rom-data':'ym2610'}[event.type];
+      if (chip && targets.resolveChip) {
+        const target = targets.resolveChip(chip,1);
+        if (event.type === 'ym2608-adpcm-b-data') target.loadAdpcmBMemory(event.data,event.offset,event.memorySize);
+        else if (event.type === 'ym2610-rom-data') target.loadAdpcmRom(event.romType,event.data,event.offset,event.memorySize);
+        else target.writeRegister(event.register,event.value,event.port ?? 0);
+        return event;
+      }
+      if (chip && event.type.endsWith('-write') && chip !== 'gameboyDmg') throw new Error('Second ' + chip + ' requires an independent playback target');
+    }
     if (event.type === 'pokey-write') {
       const target = typeof targets.resolveChip === 'function'
         ? targets.resolveChip('pokey', event.chipIndex) : targets.pokey;
@@ -902,22 +1010,22 @@ export class Ym2612VGM {
       }
     }
     if (event.type === "pwm-write") {
-      if (targets.pwm) targets.pwm.writeRegister(event.register, event.value);
+      if (targets.pwm) {
+        const legacy = event.register === 0 && event.value === 0x300 &&
+          targets.pwm.legacyMonoPlayback && this.usesLegacyPwmMonoRouting();
+        targets.pwm.writeRegister(event.register, legacy ? event.value | 5 : event.value);
+      }
       else this.#warn("PWM write requires a PWM playback target");
       return event;
     }
-    if (event.type.startsWith("rf5c164-")) {
-      if (event.chipIndex) {
-        this.#warn("Skipping data for unsupported second RF5C164 chip");
-      } else if (!targets.rf5c164) {
-        this.#warn("RF5C164 event requires a PCM playback target");
-      } else if (event.type === "rf5c164-write") {
-        targets.rf5c164.writeRegister(event.register, event.value);
-      } else if (event.type === "rf5c164-memory-write") {
-        targets.rf5c164.writeMemory(event.offset, event.value);
-      } else {
-        targets.rf5c164.loadBankedMemory(event.data, event.offset);
-      }
+    if (event.type.startsWith("rf5c164-") || event.type.startsWith("rf5c68-")) {
+      const [chip,action]=event.type.split('-');
+      const target=targets[chip];
+      if(event.chipIndex)this.#warn('Skipping data for unsupported second '+chip.toUpperCase()+' chip');
+      else if(!target)this.#warn(chip.toUpperCase()+' event requires a PCM playback target');
+      else if(action==='write')target.writeRegister(event.register,event.value);
+      else if(action==='memory')target.writeMemory(event.offset,event.value);
+      else target.loadBankedMemory(event.data,event.offset);
     }
     if (event.type === "ym2608-adpcm-b-data") {
       if (event.chipIndex !== 0) {
@@ -1011,6 +1119,21 @@ export class Ym2612VGM {
       else targets.huc6280.writeRegister(event.register,event.value);
       return event;
     }
+    if (event.type.startsWith('c352-') || event.type.startsWith('c140-') || event.type.startsWith('k053260-') || event.type.startsWith('k054539-')) {
+      const chip = event.type.split('-',1)[0];
+      const target = targets.resolveChip ? targets.resolveChip(chip,event.chipIndex)
+        : !event.chipIndex && targets[chip];
+      if (!target) throw new Error(chip.toUpperCase()+' playback target unavailable');
+      if (event.type.endsWith('-write')) target.writeRegister(event.register,event.value);
+      else target.loadSampleMemory(event.data,event.offset,event.memorySize);
+      return event;
+    }
+    if (event.type === 'qsound-write' || event.type === 'qsound-rom-data') {
+      if (!targets.qsound) throw new Error('QSound playback target unavailable');
+      if (event.type === 'qsound-write') targets.qsound.writeRegister(event.register,event.value);
+      else targets.qsound.loadSampleMemory(event.data,event.offset,event.memorySize);
+      return event;
+    }
     if (event.type === 'okim6295-write' || event.type === 'okim6295-rom-data') {
       if (event.chipIndex) throw new Error('Second OKIM6295 chip is not supported');
       if (!targets.okim6295) this.#warn('OKIM6295 playback target unavailable; ADPCM audio omitted');
@@ -1060,7 +1183,8 @@ export class Ym2612VGM {
       }
     }
     if (event.type === "psg-write") {
-      const psg = targets.psg;
+      const psg = event.chipIndex ? targets.resolveChip?.('psg',event.chipIndex) : targets.psg;
+      if (event.chipIndex && !psg?.write) throw new Error('Second PSG requires an independent playback target');
       if (psg && typeof psg.write === "function") {
         psg.write(event.value);
       }
@@ -1373,7 +1497,7 @@ export class Ym2612VGM {
       const stream = this.#streamState(this.bytes[this.position + 1]);
       stream.chipType = this.bytes[this.position + 2];
       // POKEY and WonderSwan resolve their second instances independently.
-      stream.disabled = ![0x00, 0x02, 0x11, 0x17, 0x1b, 0x1e, 0x9e, 0x21, 0xa1].includes(stream.chipType);
+      stream.disabled = !(stream.chipType === 0x82 && (this.header.ym2612Clock & 0x40000000)) && ![0x00, 0x02, 0x11, 0x17, 0x1b, 0x1e, 0x9e, 0x21, 0xa1].includes(stream.chipType);
       stream.active = false;
       if (stream.disabled) {
         const names = {0x00:'PSG',0x01:'YM2413',0x02:'YM2612',0x03:'YM2151',0x09:'YM3812',0x0a:'YM3526',0x0b:'Y8950',0x0c:'YMF262',0x0d:'YMF278B',0x10:'RF5C164',0x11:'PWM',0x12:'AY',0x17:'OKIM6258',0x18:'OKIM6295',0x1b:'HuC6280',0x1e:'POKEY'};
@@ -1465,7 +1589,7 @@ export class Ym2612VGM {
    * @returns {void}
    */
   #startStream(stream, data, start, mode, length) {
-    if (stream.disabled || ![0x00, 0x02, 0x11, 0x17, 0x1b, 0x1e, 0x9e, 0x21, 0xa1].includes(stream.chipType)) { stream.active = false; return; }
+    if (stream.disabled || ![0x00, 0x02, 0x82, 0x11, 0x17, 0x1b, 0x1e, 0x9e, 0x21, 0xa1].includes(stream.chipType)) { stream.active = false; return; }
     if ((stream.chipType & 0x7f) === 0x11) {
       if (start === 0xffffffff) start = stream.pwmStart || 0;
       stream.pwmStart = start;
@@ -1660,8 +1784,10 @@ export class Ym2612VGM {
       if (width === 2) targets.psg.write(((stream.data[dataIndex + 1] & 3) << 4) | (value >> 4));
     } else {
       // Never route another chip's stream through YM2612.
-      if (stream.chipType !== 0x02) { stream.active = false; return; }
-      const ym2612 = targets.ym2612 || targets;
+      if ((stream.chipType & 0x7f) !== 0x02) { stream.active = false; return; }
+      const index = stream.chipType >>> 7;
+      if (index && !targets.resolveChip) throw new Error('Second YM2612 stream requires an independent playback target');
+      const ym2612 = index ? targets.resolveChip('ym2612',index) : targets.ym2612 || targets;
       if (ym2612 && typeof ym2612.writeRegister === 'function') {
         ym2612.writeRegister(stream.register, value, stream.port);
       }
@@ -2791,9 +2917,10 @@ function bitLabel(value) {
  */
 export function rawCommandLength(bytes, view, position) {
   const command = bytes[position];
-  if (command === 0x50) {
+  if (command === 0x50 || command === 0x30) {
     return 2;
   }
+  if ([0xa2,0xa3,0xa6,0xa7,0xa8,0xa9].includes(command)) return 3;
   if (command === 0xa1 || command === 0x5b || command === 0xab || command === 0x5c || command === 0xac || command === 0xa0 || command === 0x5a || command === 0x5e || command === 0x5f || command === 0x54 || command === 0x51 || command === 0x52 || command === 0x53) {
     return 3;
   }

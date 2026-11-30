@@ -1,6 +1,9 @@
 // Observe the supplied output bus (live + looper + reference songs) without
 // routing audio through the canvas monitor or adding another speaker edge.
-export function createSynthOutputVisualizer() {
+export function createSynthOutputVisualizer({
+  background = '#10191a', grid = '#284642', labels = '#a8bfba', trace = '#7be0d6',
+  waveformMinRange = 1, spectrumFloor = -90,
+} = {}) {
   let analyser = null;
   let sources = [];
   const waveform = new Float32Array(2048);
@@ -19,44 +22,55 @@ export function createSynthOutputVisualizer() {
     disconnect();
     analyser = audioContext.createAnalyser();
     analyser.fftSize = waveform.length;
-    analyser.minDecibels = -90;
+    analyser.minDecibels = spectrumFloor;
     analyser.maxDecibels = 0;
     analyser.smoothingTimeConstant = 0.75;
     sources = outputBuses;
     for (const source of sources) source.connect(analyser);
   }
 
-  function draw(canvas, context, mode) {
-    const {width, height} = canvas;
+  function draw({width, height}, context, mode) {
     const left = 38, right = width - 18, top = 14, bottom = height - 25;
     const w = right - left, h = bottom - top;
-    context.clearRect(0, 0, width, height);
-    context.fillStyle = '#10191a';
-    context.fillRect(0, 0, width, height);
-    context.font = '11px sans-serif';
-    context.lineWidth = 1;
-    context.strokeStyle = '#284642';
-    context.fillStyle = '#a8bfba';
-    for (let i = 0; i <= 4; i++) {
-      const y = top + h * i / 4;
-      context.beginPath(); context.moveTo(left, y); context.lineTo(right, y); context.stroke();
-      context.fillText(mode === 'waveform' ? (1 - i / 2).toFixed(1) : String(-i * 22.5), 2, y + 4);
-    }
-    context.strokeStyle = '#7be0d6';
-    context.lineWidth = 2;
-    context.beginPath();
+    const count = waveform.length / 2;
+    let start = 0, waveformRange = 1;
     if (mode === 'waveform') {
       waveform.fill(0);
       analyser?.getFloatTimeDomainData(waveform);
-      // Anchor to a rising zero crossing to keep held notes easier to inspect.
-      let start = 0;
-      for (let i = 1; i < waveform.length / 2; i++) {
-        if (waveform[i - 1] < 0 && waveform[i] >= 0) { start = i; break; }
+      if (waveformMinRange < 1) {
+        // Show the most recent block so a short PCM attack stays in view.
+        start = count;
+        let peak = 0;
+        for (let i = start; i < waveform.length; i++) peak = Math.max(peak, Math.abs(waveform[i]));
+        if (peak > .0001) waveformRange = Math.max(waveformMinRange, Math.min(1, 2 ** Math.ceil(Math.log2(peak))));
+      } else {
+        // Anchor held notes to a rising zero crossing.
+        for (let i = 1; i < count; i++) {
+          if (waveform[i - 1] <= 0 && waveform[i] > 0) { start = i; break; }
+        }
       }
-      const count = waveform.length / 2;
+    }
+    context.clearRect(0, 0, width, height);
+    context.fillStyle = background;
+    context.fillRect(0, 0, width, height);
+    context.font = '11px sans-serif';
+    context.lineWidth = 1;
+    context.strokeStyle = grid;
+    context.fillStyle = labels;
+    for (let i = 0; i <= 4; i++) {
+      const y = top + h * i / 4;
+      context.beginPath(); context.moveTo(left, y); context.lineTo(right, y); context.stroke();
+      const amplitude = (1 - i / 2) * waveformRange;
+      const waveLabel = waveformRange === 1 ? amplitude.toFixed(1) : String(Number(amplitude.toFixed(3)));
+      context.fillText(mode === 'waveform' ? waveLabel : String(i * spectrumFloor / 4), 2, y + 4);
+    }
+    context.strokeStyle = trace;
+    context.lineWidth = 2;
+    context.beginPath();
+    if (mode === 'waveform') {
       for (let i = 0; i < count; i++) {
         const x = left + w * i / (count - 1);
-        const y = top + h * (1 - Math.max(-1, Math.min(1, waveform[start + i]))) / 2;
+        const y = top + h * (1 - Math.max(-1, Math.min(1, waveform[start + i] / waveformRange))) / 2;
         if (i === 0) context.moveTo(x, y); else context.lineTo(x, y);
       }
       context.stroke();
@@ -74,9 +88,9 @@ export function createSynthOutputVisualizer() {
         const nextHz = 20 * Math.exp(logRange * (pixel + 1) / w);
         const first = Math.max(1, Math.floor(hz * waveform.length / rate));
         const last = Math.min(spectrum.length - 1, Math.ceil(nextHz * waveform.length / rate));
-        let db = -90;
+        let db = spectrumFloor;
         for (let bin = first; bin <= last; bin++) db = Math.max(db, spectrum[bin]);
-        const y = top + h * (1 - Math.max(0, Math.min(1, (db + 90) / 90)));
+        const y = top + h * (1 - Math.max(0, Math.min(1, (db - spectrumFloor) / -spectrumFloor)));
         if (pixel === 0) context.moveTo(left, y); else context.lineTo(Math.min(right, left + pixel), y);
       }
       context.stroke();
