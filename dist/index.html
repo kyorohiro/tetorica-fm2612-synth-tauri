@@ -396,7 +396,9 @@
       #cddaControls .huc-test-pcm-parameters > label { flex:1 1 160px; flex-direction:column; align-items:stretch; }
       #cddaControls .huc-test-pcm-parameters input { width:100%; min-width:0; }
       #cddaControls .huc-test-pcm-parameters output { font-variant-numeric:tabular-nums; }
-      .synth-chip-panel.synth-chip-placeholder { min-height: 230px; align-content: center; justify-items: center; text-align: center; border-style: dashed; }
+      #synthChipSetting, .synth-chip-panel.synth-chip-placeholder { min-height: 230px; }
+      #synthChipSetting { align-content: start; justify-items: start; }
+      .synth-chip-panel.synth-chip-placeholder { align-content: center; justify-items: center; text-align: center; border-style: dashed; }
       .synth-chip-placeholder::before { content: ""; width: 120px; height: 6px; margin-bottom: 10px; background: repeating-linear-gradient(-45deg, #dfaf60 0 8px, #263331 8px 16px); }
       .synth-chip-placeholder h2 { margin: 0; font-size: 1rem; color: #dfaf60; }
       .synth-chip-placeholder p { margin: 0; font-size: .8rem; }
@@ -1581,6 +1583,7 @@
                 <button id="synthChipTabCdda" class="toolbar-button" type="button" role="tab" data-synth-chip="cdda" aria-selected="false" aria-controls="synthChipCdda" tabindex="-1">CD-DA</button>
                 <button id="synthChipTabPwm" class="toolbar-button" type="button" role="tab" data-synth-chip="pwm" aria-selected="false" aria-controls="synthChipPwm" tabindex="-1">32X PWM</button>
                 <button id="synthSongMixButton" class="toolbar-button" type="button" role="tab" data-synth-chip="mixer" aria-selected="false" aria-controls="synthChipMixer" tabindex="-1" title="Shared chip volumes and channel On / Off for Keyboard, Code and VGM.">Mixer</button>
+                <button id="synthSettingButton" class="toolbar-button" type="button" role="tab" data-synth-chip="setting" aria-selected="false" aria-controls="synthChipSetting" tabindex="-1">Setting</button>
             </div>
             <div id="synthChannelControls" class="synth-channel-controls" aria-label="Live channel controls">
               <span id="synthChannelSource" class="synth-channel-source">Normal</span>
@@ -1822,6 +1825,13 @@
               <h2>32X PWM</h2><p>Under construction</p>
               <p class="subtext">Editor preview · Keyboard plays YM2612.</p>
             </div>
+            <div id="synthChipSetting" class="card synth-chip-panel" role="tabpanel" aria-labelledby="synthSettingButton" hidden>
+              <label>YM2612 engine
+                <select id="synthEngine"><option value="ymfm">ymfm</option><option value="nuked">Nuked-OPN2</option></select>
+              </label>
+              <button type="button" class="toolbar-button" id="synthRestartEngine" disabled>Apply &amp; restart</button>
+              <p>Restarting stops playback and reloads the synth. Save your work first.</p>
+            </div>
             <div id="synthChipMixer" class="synth-chip-panel" role="tabpanel" aria-labelledby="synthSongMixButton" hidden>
               <div id="synthSongMixPanel" role="group" aria-label="Sound chip mixer">
                 <div class="synth-song-mix-heading"><strong>Mixer</strong><output id="synthSongMixChannelStatus" aria-live="polite"></output><button id="synthSongMixReset" class="toolbar-button" type="button" title="Restore shared System levels and turn all channels on.">Reset</button></div>
@@ -1944,7 +1954,7 @@
     </div>
 
     <script type="module">
-      import "./synth.js?v=pcm-display-1";
+      import "./synth.js?v=engine-setting-1";
     </script>
   </body>
 </html>
