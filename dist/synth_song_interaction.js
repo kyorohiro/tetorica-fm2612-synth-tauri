@@ -75,7 +75,7 @@ export function patchSynthSongSnapshotEdit(snapshot, value) {
   return next;
 }
 
-function presetEdit(channel,preset) {
+export function presetEdit(channel,preset) {
   channelNumber(channel);
   if (!preset || typeof preset !== 'object') throw new TypeError('Expected YM2612 preset');
   const changes = {};
@@ -85,9 +85,9 @@ function presetEdit(channel,preset) {
   if (preset.keyMask !== undefined) changes.keyMask = preset.keyMask;
   if (preset.operators !== undefined) {
     if (!preset.operators || typeof preset.operators !== 'object') throw new TypeError('Expected YM2612 preset operators');
-    const array = Array.isArray(preset.operators) || Object.hasOwn(preset.operators,0);
+    const firstOperator = preset.operators[0] == null ? 1 : 0;
     for (let index=0;index<4;index++) {
-      const operator = preset.operators[array?index:index+1];
+      const operator = preset.operators[index+firstOperator];
       if (operator === undefined) continue;
       if (!operator || typeof operator !== 'object') throw new TypeError('Expected YM2612 operator');
       for (const field of Object.keys(OP_FIELDS)) if (operator[field] !== undefined) changes[`operators.${index+1}.${field}`] = operator[field];
@@ -258,6 +258,6 @@ export function createSynthSongInteraction(engine,{clockHz=7670454}={}) {
     if(engine.processFrames===process)engine.processFrames=original.process;
     if(engine.reset===reset)engine.reset=original.reset;
   }
-  return {applyEdit,applyPreset,noteOn,noteOff,forgetKeyboard,retuneKeyboard,releaseKeyboard,setPitch,description,describe:description,read,readSnapshot,saveState,loadState,dispose,
+  return {activeMask:decoder.activeMask,applyEdit,applyPreset,noteOn,noteOff,forgetKeyboard,retuneKeyboard,releaseKeyboard,setPitch,description,describe:description,read,readSnapshot,saveState,loadState,dispose,
     get generatedFrames(){return generatedFrames;}};
 }

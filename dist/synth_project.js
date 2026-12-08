@@ -18,14 +18,28 @@ export {isPsgPresetPath} from './synth_psg_preset.js?v=psg-envelope-1';
 import {isPcmPreset,isPcmPresetPath,normalizePcmPreset,parsePcmPreset,serializePcmPreset} from './synth_pcm.js?v=pcm-live-draw-1';
 export {isPcmPresetPath} from './synth_pcm.js?v=pcm-live-draw-1';
 
-const TONE_EXTENSION = /\.(tfi|vgi|psg\.json|pcm\.json)$/i;
+const TONE_EXTENSION = /\.(tfi|vgi|fm\.json|psg\.json|pcm\.json)$/i;
 const METADATA_PATHS = new Set(['/metadata.json', '/cassette.metadata.js']);
 const comparePaths = (a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' });
 const SYNTH_STATE_KIND = 'tetorica-fm2612-synth';
-const jsonKind=path=>isPcmPresetPath(path)?'pcm':isPsgPresetPath(path)?'psg':null;
+export const isFmJsonPath=path=>/\.fm\.json$/i.test(String(path));
+const jsonKind=path=>isFmJsonPath(path)?'fm':isPcmPresetPath(path)?'pcm':isPsgPresetPath(path)?'psg':null;
 const isJsonTonePath=path=>jsonKind(path)!==null;
-const parseJsonTone=(path,data)=>isPcmPresetPath(path)?parsePcmPreset(data):parsePsgPreset(data);
-const serializeJsonTone=(path,preset)=>isPcmPresetPath(path)?serializePcmPreset(preset):serializePsgPreset(preset);
+function normalizeFmJson(preset) {
+  if (!preset?.operators || preset.kind !== undefined) throw Error('Expected YM2612 operator settings');
+  const normalized = parseVgi(createVgiFromPreset(preset));
+  const result=mergeState(normalized,extraState(preset,'vgi'));
+  // JSON keeps both YM2612 zero-detune codes and uses logical OP1–OP4 keys.
+  const offset=preset.operators[0]===undefined?1:0;
+  result.operators=Object.fromEntries([1,2,3,4].map(op=>{
+    const source=preset.operators[op-1+offset];
+    if(!source)throw Error('Expected four YM2612 operators');
+    return [op,{...result.operators[op],dt:source.dt??0}];
+  }));
+  return result;
+}
+const parseJsonTone=(path,data)=>isFmJsonPath(path)?normalizeFmJson(JSON.parse(typeof data==='string'?data:new TextDecoder('utf-8',{fatal:true}).decode(data))):isPcmPresetPath(path)?parsePcmPreset(data):parsePsgPreset(data);
+const serializeJsonTone=(path,preset)=>isFmJsonPath(path)?JSON.stringify(normalizeFmJson(preset),null,2)+'\n':isPcmPresetPath(path)?serializePcmPreset(preset):serializePsgPreset(preset);
 
 export const synthStatePath = path => resolvePath(path) + '.synth.json';
 export const isSynthStatePath = path => /\.(?:tfi|vgi)\.synth\.json$/i.test(String(path));
@@ -281,12 +295,14 @@ export function createSynthProject({ snapshot: initialSnapshot } = {}) {
     },
     uniquePath,
     /** Append an editable copy without replacing an existing tone or sidecar. */
-    createTone(preset, name='Captured', {select=true}={}) {
-      const psg=isPsgPreset(preset),pcm=isPcmPreset(preset),json=psg||pcm;
+    createTone(preset, name='Captured', {select=true,fmFormat='vgi'}={}) {
+      const psg=isPsgPreset(preset),pcm=isPcmPreset(preset);
       if(psg)normalizePsgPreset(preset);
       else if(pcm)normalizePcmPreset(preset);
       else if(preset?.kind!==undefined)throw Error('Unsupported instrument preset kind');
-      const extension=pcm?'.pcm.json':psg?'.psg.json':'.vgi';
+      if(!psg&&!pcm&&!['tfi','vgi','fm.json'].includes(fmFormat))throw Error('Invalid FM capture format');
+      const extension=pcm?'.pcm.json':psg?'.psg.json':'.'+fmFormat;
+      const json=extension.endsWith('.json');
       const stem=safeName(String(name).replace(TONE_EXTENSION,''),'Captured');
       const occupied=new Set(project.listEntries().map(entry=>entry.path));
       let path=`/presets/${stem}${extension}`,suffix=2;
@@ -429,7 +445,7 @@ export function createSynthProject({ snapshot: initialSnapshot } = {}) {
           if (!batch.entries.length) notices.add(`${batch.name}: no supported FM instrument snapshots were found. The original VGM was saved.`);
         }
         if (!batch.entries.length) continue;
-        let source = safeName(batch.name.replace(/\.(vgm|vgz|s98|tfi|vgi|psg\.json|pcm\.json)$/i, ''), 'instrument');
+        let source = safeName(batch.name.replace(/\.(vgm|vgz|s98|tfi|vgi|fm\.json|psg\.json|pcm\.json)$/i, ''), 'instrument');
         if (source === '.git') source = '.git-instruments';
         const directTone = !batch.source && directory !== undefined && TONE_EXTENSION.test(batch.name);
         const base = `${directory ?? '/presets'}/${source}`.replace(/^\/\//, '/');
@@ -442,7 +458,7 @@ export function createSynthProject({ snapshot: initialSnapshot } = {}) {
         batch.entries.sort((a, b) => comparePaths(a.label, b.label));
         for (const entry of batch.entries) {
           const format = entry.format ?? 'tfi';
-          const json=['psg','pcm'].includes(format);
+          const json=['fm','psg','pcm'].includes(format);
           const filename = safeName(entry.label.replace(TONE_EXTENSION, ''), 'tone') + (json?`.${format}.json`:`.${format}`);
           const path = uniquePath(`${targetDirectory}/${filename}`, occupied);
           occupied.add(path);
@@ -453,7 +469,7 @@ export function createSynthProject({ snapshot: initialSnapshot } = {}) {
       }
       if (addedFiles.length) mutate(() => {
         fs.replace([...fs.list(), ...addedFiles], [...fs.listDirectories(), ...addedDirectories]);
-        selectedPath = tonePaths[0] ?? sourcePaths[0];
+        selectedPath = sourcePaths[0] ?? tonePaths[0];
       });
       return { paths: tonePaths, sourcePaths, failures, notices: [...notices] };
     },

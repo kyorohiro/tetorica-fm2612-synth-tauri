@@ -1,10 +1,10 @@
 import {renderFileTree} from './playground/playground_file_tree.js';
-import {createSynthProject,synthStatePath,isSynthTonePath,isSynthStatePath,isPsgPresetPath,isPcmPresetPath} from './synth_project.js?v=working-saved-1';
+import {createSynthProject,synthStatePath,isSynthTonePath,isSynthStatePath,isPsgPresetPath,isPcmPresetPath} from './synth_project.js?v=fm-channel-presets-1';
 import {isPsgPreset} from './synth_psg_preset.js?v=psg-envelope-1';
 import {isPcmPreset} from './synth_pcm.js?v=pcm-live-draw-1';
 import {createVirtualFileSystem,isCheckpointPath} from './js/tetorica_virtual_files/filesystem.js';
 import {createCddaWavTrackSource,parseCddaTrackManifest} from './js/cdda_source.js';
-import {createToneRecovery, parseToneRecovery} from './synth_recovery.js?v=working-saved-1';
+import {createToneRecovery, parseToneRecovery} from './synth_recovery.js?v=fm-channel-presets-1';
 import {openSynthDraftStore} from './synth_draft_store.js?v=draft-reconnect-1';
 import {addDacPwmDemo} from './synth_dac_pwm_demo.js';
 import {addFmCodeExamples} from './synth_code_examples.js?v=megacd-cdda-1';
@@ -17,14 +17,33 @@ const kindOfPath=path=>isPcmPresetPath(path)?'pcm':isPsgPresetPath(path)?'psg':'
 const kindOfPreset=preset=>isPcmPreset(preset)?'pcm':isPsgPreset(preset)?'psg':'fm';
 const validKind=kind=>{if(!['fm','psg','pcm'].includes(kind))throw Error('Invalid instrument editor kind');return kind;};
 const extensionForKind=kind=>kind==='pcm'?'.pcm.json':kind==='psg'?'.psg.json':'.vgi';
-const toneExtension=path=>String(path).match(/\.(?:psg|pcm)\.json$|\.(?:tfi|vgi)$/i)?.[0].toLowerCase();
+const toneExtension=path=>String(path).match(/\.(?:fm|psg|pcm)\.json$|\.(?:tfi|vgi)$/i)?.[0].toLowerCase();
 const isCodePath=path=>/\.m?js$/i.test(String(path))&&!String(path).split('/').includes('.git')&&!isCheckpointPath(path);
 const newWorkspaceId = () => globalThis.crypto?.randomUUID?.() || `synth-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 
-export function setupSynthFiles({project,getPreset,getPresetId,applyPreset,applySnapshot,onSaved,onListChanged,onWorkspaceReplaced,onBeforeWorkspaceReplace=async()=>{},onApplySaved=async()=>{},onAutoApplyChanged=async()=>{},getDefaultPreset=()=>null,
+export function setupSynthFiles({project,getPreset,getPresetId,applyPlayingChannelPreset=()=>false,applyPreset,applySnapshot,onSaved,onListChanged,onWorkspaceReplaced,onBeforeWorkspaceReplace=async()=>{},onApplySaved=async()=>{},onAutoApplyChanged=async()=>{},getDefaultPreset=()=>null,
   getEditorKind=()=> 'fm',setEditorKind=()=>{},getDefaultPresetId=()=> 'one-op-basic',getPresetKind=()=>null,isObserving=()=>false,
-  canEditObservation=()=>false,canEditPsgObservation=()=>false,canEditPcmObservation=()=>false,canLoadWhileObserving=()=>false,isChipModeLocked=()=>false,stopAllNotes,setStatus}) {
+  canEditObservation=()=>false,canEditPsgObservation=()=>false,canEditPcmObservation=()=>false,canEditPcmSample=()=>false,canLoadWhileObserving=()=>false,isChipModeLocked=()=>false,stopAllNotes,setStatus}) {
   const byId = id => document.getElementById(id);
+  const captureFormat = byId('synthFmCaptureFormat');
+  const captureFormatKey = 'tetorica-fm2612-synth-fm-capture-format';
+  captureFormat.value = 'fm.json';
+  try {
+    const saved = localStorage.getItem(captureFormatKey);
+    if (['tfi','vgi','fm.json'].includes(saved)) captureFormat.value = saved;
+  } catch {}
+  captureFormat.addEventListener('change', () => {
+    try { localStorage.setItem(captureFormatKey,captureFormat.value); } catch {}
+    captureFormat.blur();
+  });
+  const protect = byId('synthProtectFmPresets');
+  const protectionKey = 'tetorica-fm2612-synth-protect-fm-presets';
+  if (protect) {
+    try { protect.checked = localStorage.getItem(protectionKey) !== 'off'; } catch {}
+    protect.addEventListener('change', () => {
+      try { localStorage.setItem(protectionKey,protect.checked?'on':'off'); } catch {}
+    });
+  }
   const panel = byId('synthFilesPanel'), tree = byId('synthFilesTree');
   const toggle = byId('synthFilesToggle'), workspace = byId('synthWorkspace');
   const nameDialog = byId('synthFileNameDialog'), nameInput = byId('synthFileNameInput');
@@ -198,10 +217,10 @@ export function setupSynthFiles({project,getPreset,getPresetId,applyPreset,apply
     for (const id of ['commonControls','operatorControls']) byId(id).inert = busy || readOnly&&!canEditObservation();
     byId('channel3SpecialControls').inert=busy||readOnly||isChipModeLocked();
     if(byId('synthPsgSettings'))byId('synthPsgSettings').inert=busy||readOnly&&!canEditPsgObservation();
-    if(byId('synthPsgPresetSelect'))byId('synthPsgPresetSelect').disabled=busy||readOnly&&!canLoadWhileObserving();
+    if(byId('synthPsgPresetSelect'))byId('synthPsgPresetSelect').disabled=busy||readOnly&&!canLoadWhileObserving()&&!canEditPsgObservation();
     if(byId('synthPcmSettings'))byId('synthPcmSettings').inert=busy||readOnly&&!canEditPcmObservation();
-    if(byId('synthPcmCanvas'))byId('synthPcmCanvas').inert=busy||readOnly;
-    if(byId('synthPcmEditModeControls'))byId('synthPcmEditModeControls').inert=busy||readOnly;
+    if(byId('synthPcmCanvas'))byId('synthPcmCanvas').inert=busy||readOnly&&!canEditPcmSample();
+    if(byId('synthPcmEditModeControls'))byId('synthPcmEditModeControls').inert=busy||readOnly&&!canEditPcmSample();
     if(byId('synthPcmPresetSelect'))byId('synthPcmPresetSelect').disabled=busy||readOnly&&!canLoadWhileObserving();
     for (const id of ['synthFileDuplicateButton','synthFileRenameButton','synthFileDeleteButton']) {
       byId(id).disabled = busy || !selectedPath || selectedPath === '/';
@@ -214,7 +233,7 @@ export function setupSynthFiles({project,getPreset,getPresetId,applyPreset,apply
     byId('exportCassetteButton').disabled=busy;
     if(byId('newCassetteButton'))byId('newCassetteButton').disabled=busy;
     newCassetteCancel.disabled=newCassetteExport.disabled=newCassetteCreate.disabled=busy;
-    byId('presetSelect').disabled=busy||readOnly&&!canLoadWhileObserving();
+    byId('presetSelect').disabled=busy||readOnly&&!canLoadWhileObserving()&&!canEditObservation();
     codeControls?.setBusy?.(busy);
   }
   function updateVisibility() {
@@ -309,9 +328,10 @@ export function setupSynthFiles({project,getPreset,getPresetId,applyPreset,apply
   function ensureTonePath() {
     if(getEditorKind()!==editorKind||kindOfPreset(getPreset())!==editorKind||kindOfPreset(basePreset)!==editorKind||
       activeTonePath&&kindOfPath(activeTonePath)!==editorKind)throw Error('Instrument editor and active file differ; open the instrument again before saving.');
+    if (editorKind==='fm' && protect?.checked) return '/presets/auto.fm.json';
     if (activeTonePath) return activeTonePath;
     const name = String(basePresetId || 'Instrument').replace(/^vfs:/, '').split('/').pop()
-      .replace(/\.(?:psg|pcm)\.json$|\.(?:tfi|vgi)$/i, '').replace(/[^\p{L}\p{N}._ -]/gu, '_') || 'Instrument';
+      .replace(/\.(?:fm|psg|pcm)\.json$|\.(?:tfi|vgi)$/i, '').replace(/[^\p{L}\p{N}._ -]/gu, '_') || 'Instrument';
     const path = project.uniquePath('/presets/' + name + extensionForKind(editorKind));
     project.writeTone(path, basePreset, {overwrite:false, baselinePreset:basePreset});
     activeTonePath = selectedPath = path;
@@ -323,11 +343,22 @@ export function setupSynthFiles({project,getPreset,getPresetId,applyPreset,apply
     try {
       const path = ensureTonePath();
       project.writeTone(path, getPreset(), {baselinePreset:basePreset});
-      dirty = false; selectedPath = path; onSaved(path);
+      dirty = false; activeTonePath = selectedPath = path; reveal(path); onSaved(path);
       protectCurrentTone();
       render(); remember();
       return true;
     } catch (error) {report(error); updateButtons(); return false;}
+  }
+  function saveChannelEdit(channel,preset) {
+    if (busy || !draftLoaded) return;
+    const path = protect?.checked || !activeTonePath || editorKind!=='fm'
+      ? '/presets/ch'+(channel+1)+'.fm.json' : activeTonePath;
+    try {
+      project.writeTone(path,preset,{select:false});
+      selectedPath=path;
+      generation++;
+      reveal(path);render();remember();
+    } catch(error) { report(error); }
   }
   async function flushEdits() {
     if(await codeControls?.flush?.()===false)return false;
@@ -385,6 +416,9 @@ export function setupSynthFiles({project,getPreset,getPresetId,applyPreset,apply
     try {
       // Validate before switching, so a bad file never changes the sound.
       const tone = isSynthTonePath(path) ? project.readTone(path) : null;
+      if (tone && applyPlayingChannelPreset('vfs:'+path,tone.preset)) {
+        selectedPath=path;project.select(path);reveal(path);render();return true;
+      }
       if (tone && isObserving()&&!canLoadWhileObserving()) {setStatus('Choose Synth to edit an instrument.'); return false;}
       if (tone && path !== activeTonePath && !await flushEdits()) return false;
       selectedPath = path;
@@ -406,12 +440,13 @@ export function setupSynthFiles({project,getPreset,getPresetId,applyPreset,apply
     finally {busy=false;updateButtons();}
   }
   async function selectPreset(id) {
-    if (isObserving()&&!canLoadWhileObserving()) {setStatus('Choose Synth to edit an instrument.'); return false;}
     if (id.startsWith('vfs:')) return selectFile(id.slice(4));
     if (id === 'custom') return true;
     if (busy) return false;
     busy=true;updateButtons();
     try {
+      if (applyPlayingChannelPreset(id)) return true;
+      if (isObserving()&&!canLoadWhileObserving()) {setStatus('Choose Synth to edit an instrument.'); return false;}
       if (!await flushEdits()) return false;
       const kind=validKind(getPresetKind(id)??['pcm','psg'].find(candidate=>id===getDefaultPresetId(candidate)&&id!==getDefaultPresetId('fm'))??'fm');
       activateEditor(kind,false);
@@ -437,7 +472,7 @@ export function setupSynthFiles({project,getPreset,getPresetId,applyPreset,apply
     try {
       if(!await flushEdits())return false;
       pushUndo();
-      const tone=project.createTone(preset,name);
+      const tone=project.createTone(preset,name,{fmFormat:captureFormat.value});
       stopAllNotes();
       activateEditor(kindOfPreset(tone.preset),false);
       activeTonePath=selectedPath=tone.path;dirty=false;
@@ -458,7 +493,7 @@ export function setupSynthFiles({project,getPreset,getPresetId,applyPreset,apply
       const previous=capture();
       // Encoding and validation finish synchronously, before any asynchronous
       // draft write can observe later Code/register/RAM changes.
-      const tone=project.createTone(preset,name,{select:false});
+      const tone=project.createTone(preset,name,{select:false,fmFormat:captureFormat.value});
       project.saveTone(tone.path);
       pushUndo(previous);generation++;
       reveal(tone.path);render();
@@ -510,7 +545,7 @@ export function setupSynthFiles({project,getPreset,getPresetId,applyPreset,apply
       if (action === 'new') {
         const directory = path?.startsWith('/presets') ? (project.fs.listDirectories().includes(path)?path:dirname(path)) : '/presets';
         const filename = await askName('New instrument','Untitled'+extensionForKind(editorKind),value => {
-          validateDestination(directory,value);if(!isSynthTonePath(value)||kindOfPath(value)!==editorKind)throw Error(editorKind==='fm'?'Use a .tfi or .vgi file name.':`Use a .${editorKind}.json file name.`);
+          validateDestination(directory,value);if(!isSynthTonePath(value)||kindOfPath(value)!==editorKind)throw Error(editorKind==='fm'?'Use a .tfi, .vgi or .fm.json file name.':`Use a .${editorKind}.json file name.`);
         });
         if (!filename) return;
         pushUndo();
@@ -887,7 +922,7 @@ export function setupSynthFiles({project,getPreset,getPresetId,applyPreset,apply
     }
     finally{draftLoaded=true;busy=false;if(dirty)persistCurrentTone();render();remember();}
   })();
-  return {ready,selectFile,selectPreset,switchEditor,importInstruments,importMediaFiles,createFromPreset,saveFromPreset,newCassette,setVisible,isVisible:()=>!panel.hidden,
+  return {ready,saveChannelEdit,selectFile,selectPreset,switchEditor,importInstruments,importMediaFiles,createFromPreset,saveFromPreset,newCassette,setVisible,isVisible:()=>!panel.hidden,
     setCodeControls(controls){codeControls=controls;updateButtons();},
     getCodeState:()=>savedCodeState==null?null:structuredClone(savedCodeState),
     rememberCodeState(state){savedCodeState=structuredClone(state);if(state.mode==='code'&&state.path){selectedPath=state.path;project.select(state.path);}updateButtons();remember();},
