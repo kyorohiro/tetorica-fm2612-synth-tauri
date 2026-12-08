@@ -2,7 +2,7 @@
 // routing audio through the canvas monitor or adding another speaker edge.
 export function createSynthOutputVisualizer({
   background = '#10191a', grid = '#284642', labels = '#a8bfba', trace = '#7be0d6',
-  waveformMinRange = 1, spectrumFloor = -90,
+  waveformMinRange = 1, spectrumFloor = -90, spectrumMaxHz = 20000,
 } = {}) {
   let analyser = null;
   let sources = [];
@@ -29,14 +29,14 @@ export function createSynthOutputVisualizer({
     for (const source of sources) source.connect(analyser);
   }
 
-  function draw({width, height}, context, mode) {
+  function draw({width, height}, context, mode, formants = [], input = analyser) {
     const left = 38, right = width - 18, top = 14, bottom = height - 25;
     const w = right - left, h = bottom - top;
     const count = waveform.length / 2;
     let start = 0, waveformRange = 1;
     if (mode === 'waveform') {
       waveform.fill(0);
-      analyser?.getFloatTimeDomainData(waveform);
+      input?.getFloatTimeDomainData(waveform);
       if (waveformMinRange < 1) {
         // Show the most recent block so a short PCM attack stays in view.
         start = count;
@@ -74,15 +74,16 @@ export function createSynthOutputVisualizer({
         if (i === 0) context.moveTo(x, y); else context.lineTo(x, y);
       }
       context.stroke();
-      const milliseconds = count / (analyser?.context.sampleRate ?? 48000) * 1000;
+      const milliseconds = count / (input?.context.sampleRate ?? 48000) * 1000;
       context.fillText('0 ms', left, height - 6);
       context.fillText(`${milliseconds.toFixed(1)} ms`, right - 55, height - 6);
     } else {
       spectrum.fill(-Infinity);
-      analyser?.getFloatFrequencyData(spectrum);
-      const rate = analyser?.context.sampleRate ?? 48000;
-      const maxHz = Math.min(20000, rate / 2);
+      input?.getFloatFrequencyData(spectrum);
+      const rate = input?.context.sampleRate ?? 48000;
+      const maxHz = Math.min(spectrumMaxHz, rate / 2);
       const logRange = Math.log(maxHz / 20);
+      let aboveFloor = false;
       for (let pixel = 0; pixel <= Math.ceil(w); pixel++) {
         const hz = 20 * Math.exp(logRange * pixel / w);
         const nextHz = 20 * Math.exp(logRange * (pixel + 1) / w);
@@ -90,15 +91,25 @@ export function createSynthOutputVisualizer({
         const last = Math.min(spectrum.length - 1, Math.ceil(nextHz * waveform.length / rate));
         let db = spectrumFloor;
         for (let bin = first; bin <= last; bin++) db = Math.max(db, spectrum[bin]);
+        if (db > spectrumFloor) aboveFloor = true;
         const y = top + h * (1 - Math.max(0, Math.min(1, (db - spectrumFloor) / -spectrumFloor)));
         if (pixel === 0) context.moveTo(left, y); else context.lineTo(Math.min(right, left + pixel), y);
       }
       context.stroke();
+      for (const [index,hz] of formants.entries()) {
+        if (hz < 20 || hz > maxHz) continue;
+        const x = left + w * Math.log(hz / 20) / logRange;
+        context.lineWidth = 1;
+        context.strokeStyle = '#b8cabe88';
+        context.beginPath(); context.moveTo(x,top); context.lineTo(x,bottom); context.stroke();
+        context.fillText('F'+(index+1),x+2,top+11*(index%2));
+      }
       for (const hz of [20, 100, 1000, 10000]) {
         if (hz > maxHz) continue;
         const x = left + w * Math.log(hz / 20) / logRange;
         context.fillText(hz >= 1000 ? `${hz / 1000}k Hz` : `${hz} Hz`, x, height - 6);
       }
+      return aboveFloor;
     }
   }
 

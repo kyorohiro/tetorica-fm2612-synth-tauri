@@ -1,5 +1,5 @@
 {
-  "archive": "hello_ymfm_wasm_0.100.4_itch_synth.zip",
+  "archive": "hello_ymfm_wasm_ymfm-3057ed7_itch_synth.zip",
   "files": {
     "CODE.md": "ca340290578ab83ed8033e6c0eb29850672f59282d3e1fecc73414178c3a31e2",
     "LICENSE": "2d2e9213c170a9866c616fa85b6da993a6724e10befc61f468ed9bfb84c4691c",
@@ -23,9 +23,9 @@
     "generated/ym2203_wasm.js": "4de4515e4c1e19773474d419d503c8e70aec5e68604687791398e81ce074629e",
     "generated/ym2203_wasm.wasm": "4d18e9f69696c4df418c228ed82bd4f59033291ec9a5abc418cbb9553fd3dd13",
     "generated/ym2608_wasm.js": "881db04bfc01297774b591b1bb5420bbda8894b6508b53eb9c711d23c62e6b6e",
-    "generated/ym2608_wasm.wasm": "024dbdd07e30d8a7fece97b266b9b15225922a23d06fe08472e00780f1732f8d",
+    "generated/ym2608_wasm.wasm": "a3f951f8f06683b8cf29234f70a5646ec73a8f8bc9a11d01e6a5e80da78707c1",
     "generated/ym2612_wasm.js": "f32abf7d979325d195d9fcf89c12bd69911db854576685e642cc0a73a46a4667",
-    "generated/ym2612_wasm.wasm": "3ac5ce16924386956d23522bdc56c8e52fa67f7d15869bd616017d755993e633",
+    "generated/ym2612_wasm.wasm": "492c83b79e7a8aa3c95f1b6af4052b99e319c8296e41c592f806acbddac48e9c",
     "index.html": "858d72d6a3cf59ef0c9e4df5534969b5a51b7893b06a943632cdd5b8f3915689",
     "js/adpcm_b_sample.js": "616e80162180173f5ece40127c40c3009abc59de143cf7c962860374810f2829",
     "js/audio_decode.js": "0f972b3983adb38f09e218cf4f1b1dc2fc5e840f0e3cf754c4bd2cd40083e9f4",
@@ -194,7 +194,7 @@
     "playground/playground_declarations.js": "7701ce32ef1139309f457f6d98964a11ba6153ed0eb58f9a36af4066689d3255",
     "playground/playground_example_order.js": "0764d46c06697fef7f111b69b9f6d3f4a0ad9c8c96218929cffdab79af4b1209",
     "playground/playground_file_tree.js": "7bbc4c40fb6d30e65d36d9408c2c0337dbcee6ae3770fa85b379ba27ae9cee30",
-    "playground/playground_monaco.js": "0b4722d4d22f576f038050cfe754fe43bcfda06620632f9dd2fec1833227f710",
+    "playground/playground_monaco.js": "fee17e18446cc438ed24d7549f66e0d60bb96e54d434f7c6e8e25d2de54e6eb0",
     "playground/playground_monaco_completion.js": "462dda6b2590377573c10fe535aff9788cea3e7804881821bdfe15879b125a02",
     "playground/playground_monaco_definitions.js": "1871a79cc42a2fca0bc3f991a04483479672562369692e2e37ea2aa1d247c3a1",
     "playground/playground_vgm_import.js": "6e8682d9f764fcfe2ab518db5c5b3dd453d610bbcee67d24267004b38b3563ba",
@@ -209,7 +209,7 @@
     "playground/vendor/fflate.js": "b7ca4450b19559a1d50eb381adcee94b82449674be4cd17789d9beba7e6122a1",
     "playground/wonderswan_vgm_import.js": "36c8c8106ea15edf9f72ca266a82aa01567d8db046b05825563b43cf64ce00b4",
     "playground/ym2203_high.js": "277b2456042c80f66d9f7761bcddf9ba08c30b2183f41ccd6f3a6034d7b9387e",
-    "sources/CDDA.json": "e2956848841e060baf78660d237109c1de989740292939b3ff0b7c3b5e42982a",
+    "sources/CDDA.json": "9cadc3aadf7554b3e542d733615247635663898bdaeea4e67be2bbb273f941ef",
     "sources/CDDA.md": "39fadc3812712913392e57f78a6bb6a321bd8a4f8a50e6f0281c3bd60454768c",
     "sources/LICENSE": "d49c2f05a09d2d648c05a5af92240a5dc4059830bc29afbb8919c6d1ba76bf91",
     "sources/LICENSE.tetorica": "d49c2f05a09d2d648c05a5af92240a5dc4059830bc29afbb8919c6d1ba76bf91",
@@ -267,7 +267,7 @@
     "synth_cdda.js": "de36ba15252bf3c9d4acf12ab2090d6e825d3bfea5f5bf8de7847586eb5f8d5f",
     "synth_code_audio.js": "5723ce2e7940ca4a116eb95337f8be319554e2807370ffd9f04e572c116d4284",
     "synth_code_controls.js": "5168e427a355ee36c0c1649620b2df590c6b299d944b32672f23cddb6b14b730",
-    "synth_code_declarations.js": "c8c530687ca9eaa9ab0ed9b65caf5752b90e0e0784b2b2dd6894fd1f1d9700d7",
+    "synth_code_declarations.js": "c550de6d1ab2dd8d8b3f21bd14ead496065673e433b9966cf702be4e422a165b",
     "synth_code_examples.js": "5fe7e3612b556ce935d3f6095ff0c39cdd46b8c05d74bfd792d9f8107de95c84",
     "synth_code_output.js": "dca6ef03aca997f55fda55684fd6e0aa8dd8beb246c68a59ef8ac85efab4e112",
     "synth_code_project.js": "b44a583fe01205eb792e4b1c1252afeb5af03a5b3942d8fb5bf8ea90a93e4de9",
@@ -290,7 +290,7 @@
     "synth_menu.js": "7f9ee7b7cdf3df52395ddf377af7b9f885751d8661260301cdb271289b7a4c5f",
     "synth_modulation.js": "ef0971094fd2be036b8023eb7a155649af088802392a880833bdf5b9648ed6fb",
     "synth_operator_envelope.js": "b951f27f750b821e93b84c31c178b9d9025a91acca8a5f6dd24207b5a08f8065",
-    "synth_output_visualizer.js": "24a1c06a852fb51fb89487b8240d43a0cbf024d7b34947357efb6683ad526d74",
+    "synth_output_visualizer.js": "efef54d8dc98b449ee3b408c276d32958bb2d58770d57d01ba677b89d0516725",
     "synth_pcm.js": "ff76d1b37636552d4a2e15e9d7faea01f91251271d9bcc503856a6c6032e7bd3",
     "synth_pcm_audio.js": "cd3e0db787a675d674fddc4beef3066085de2c4bed9d6e2fd3b0f6afefd90446",
     "synth_pcm_controls.js": "9e2d9702eb4e233e1261877c16d1833637f4a975390861f65d897d1663cfd1cc",
@@ -349,6 +349,6 @@
     "vgm_analyzer/seek_playback.js": "a1a784537804e2bc5d9a2aa86e4bd5b0675ad64501fd5b6b75ac10d7c930edbb",
     "vgm_analyzer/stored_zip.js": "da8f0c8d533f23a180c0d287f04287262394be97145048c26bff21644b0038fc"
   },
-  "sha256": "a18fff6dc680a433976874029c6dc4e043e5202753d1e379648fcecc80e5ee91",
-  "version": "sha256-a18fff6dc680"
+  "sha256": "0d680a55a84adf69a3e553c0e60a0be0404dae262ecf11a98f438e3a8be065d4",
+  "version": "sha256-0d680a55a84a"
 }
