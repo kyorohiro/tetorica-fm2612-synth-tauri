@@ -3,7 +3,7 @@
  * 実行環境: Browser / Node.js
  * 依存: VGM パーサーと注入された音声エンジン。PCM 生成にはエンジンが必要。AudioContext は不要。
  */
-import { Ym2612VGM } from "./ym2612vgm.js?v=pokey-vgm-1";
+import { Ym2612VGM, cloneVgmState } from "./ym2612vgm.js?v=pokey-vgm-1";
 
 /**
  * One rendered stereo chunk waiting to be copied into the audio callback
@@ -217,7 +217,7 @@ export class VgmPlayer {
   saveState() {
     if (!this.supportsState()) throw new Error('Playback state saving unavailable');
     const data = {parser: this.parser.savePlaybackState(), engine: this.engine.saveState(),
-      queue: structuredClone(this.chunkQueue), queuedFrames: this.queuedFrames,
+      queue: cloneVgmState(this.chunkQueue), queuedFrames: this.queuedFrames,
       waitAccumulator: this.waitAccumulator, pendingWaitSamples: this.pendingWaitSamples, processedEvents: this.processedEvents,
       processedWaitSamples: this.processedWaitSamples, hasLooped: this.#hasLooped,
       playing: this.playing, paused: this.paused, ui: this.captureSeekState?.()};
@@ -231,13 +231,13 @@ export class VgmPlayer {
     const d = saved.data;
     this.engine.validateState(d.engine);
     // Allocate JS copies before modifying native chips.
-    const queue = structuredClone(d.queue), parser = structuredClone(d.parser);
+    const queue = cloneVgmState(d.queue), parser = cloneVgmState(d.parser);
     this.engine.loadState(d.engine);
     this.parser.loadPlaybackState(parser);
     this.chunkQueue = queue;
     for (const key of ['queuedFrames', 'waitAccumulator', 'pendingWaitSamples', 'processedEvents', 'processedWaitSamples', 'playing', 'paused']) this[key] = d[key];
     this.#hasLooped = d.hasLooped;
-    if (d.ui !== undefined) this.restoreSeekState?.(structuredClone(d.ui));
+    if (d.ui !== undefined) this.restoreSeekState?.(cloneVgmState(d.ui));
   }
   #checkSettings() {
     const key = this.engine.stateSettingsKey?.() + ':' + (this.seekSettingsKey?.() ?? '');
@@ -396,11 +396,11 @@ export class VgmPlayer {
    * @param {Float32Array} left
    * @param {Float32Array} right
    * @param {number} frames
-   * @param {{budgetMs?: number}} [options] Optional cooperative budget; a short
+   * @param {{budgetMs?: number, interactive?: boolean}} [options] Interactive rendering caps wait slices for live mixer changes. Optional cooperative budget; a short
    * return contains only generated audio and must be retried, not padded for playback.
    * @returns {number} Audio frames copied, excluding end-of-track zero padding.
    */
-  process(left, right, frames, {budgetMs = Infinity} = {}) {
+  process(left, right, frames, {budgetMs = Infinity, interactive = false} = {}) {
     if (!this.parser || this.paused) {
       left.fill(0, 0, frames);
       right.fill(0, 0, frames);
@@ -408,7 +408,7 @@ export class VgmPlayer {
     }
 
     if (this.playing) {
-      this.#fillQueue(Math.ceil(frames * this.prefetchFactor), frames, budgetMs);
+      this.#fillQueue(Math.ceil(frames * this.prefetchFactor), frames, budgetMs, interactive);
     }
 
     if (!this.playing && !this.paused && this.queuedFrames === 0) {
@@ -428,7 +428,7 @@ export class VgmPlayer {
    * @param {number} targetFrames
    * @returns {void}
    */
-  #fillQueue(targetFrames, requiredFrames = targetFrames, budgetMs = Infinity) {
+  #fillQueue(targetFrames, requiredFrames = targetFrames, budgetMs = Infinity, interactive = false) {
     let steps = 0;
     const cooperative = Number.isFinite(budgetMs) && budgetMs > 0;
     const deadline = cooperative ? performance.now() + budgetMs : Infinity;
@@ -448,7 +448,7 @@ export class VgmPlayer {
       if (this.pendingWaitSamples > 0) {
         // Bound native synthesis too: one long VGM wait can span over a second.
         // Advance DAC streams alongside each slice before reading another command.
-        const samples = cooperative ? Math.min(this.pendingWaitSamples, 256) : this.pendingWaitSamples;
+        const samples = cooperative || interactive ? Math.min(this.pendingWaitSamples, 256) : this.pendingWaitSamples;
         this.parser.consumeWait(targets, samples, vgmSamples => this.#renderWaitSegment(vgmSamples));
         this.pendingWaitSamples -= samples;
         continue;
