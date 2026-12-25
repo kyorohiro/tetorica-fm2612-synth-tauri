@@ -4,7 +4,7 @@ Open **Code** below the instrument editor. The first visit creates `/index.js` o
 
 - **Run** starts a fresh session.
 - **Apply** updates the source while retaining `context`, prepared resources and named live loops/effects.
-- **Stop** cancels loops and pending waits immediately, fades Code output over 8 ms, then releases notes and effects and clears the live session. This is a software output fade. Keyboard / Code switches only the input view; the same loops, context and FX keep running. The shared Run / Apply / Stop row stays visible with the keyboard.
+- **Stop** cancels loops and pending waits immediately, fades Code output over 8 ms, then releases notes and effects and clears the live session. This is a software output fade. Keyboard / Code switches only the input view; the same loops, context and FX keep running. The Code tab shows Run / Apply / Stop, the script path and execution state. From other tabs, use **Stop all sound** in the header to silence the whole synth. Open **API Reference** in Code to search methods or copy and download the TypeScript declarations. **Console** opens automatically for errors.
 
 Choosing the **Code** tab keeps focus on that tab, so computer keys can still play
 the selected sound, including after Code stops. Click inside the editor to type;
@@ -94,9 +94,15 @@ key-up. `keyOff()` closes the chip gate immediately. Code `allNotesOff()`
 releases sounding Code-owned notes, including held timed FM and PSG notes.
 Future reservations remain active, and a newer keyboard note can keep sounding.
 
-Selecting an FM, PSG or PCM sound in Files or the preset lists selects that
-chip's **Auto** instrument, even from a physical CH view, while Code keeps running. It preserves live loops, context,
-`livePrepare()` and software FX; explicit Stop keeps the latest editor sound.
+With the **Code** tab visible, clicking a preset JSON in **Files** opens the
+file for editing. Run and Apply are disabled for JSON. Other tabs load the
+selected sound into the chip's **Auto** instrument. Existing Code loops,
+context, `livePrepare()` and software FX continue running.
+
+In the YM2612 **PRESET** list, choose a sound to copy it to the selected
+target. Auto writes `/presets/auto.fm.json` and CH2 writes `/presets/ch2.fm.json`,
+for example. The source stays independent. With Auto apply off, Save commits
+the copy and Discard cancels it. PSG and PCM keep their own preset controls.
 Replacing sample RAM can end a held PCM note, so trigger the next note from
 the continuing loop. Project replacement and reference-song playback still
 stop Code before taking ownership of the chips.
