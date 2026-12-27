@@ -162,3 +162,10 @@ GitHub Actions の **Build Desktop** は macOS ARM64 / x86_64、Windows x86_64�
 同梱の音源・第三者ライセンスは `dist/LICENSE` と `dist/THIRD_PARTY_LICENSES.txt` を参照してください。
 
 Tauri シェル独自コードは BSD-3-Clause（`LICENSE`）です。
+
+## macOS DMG notarization
+
+Run `./deploy_mac.sh` with `APPLE_PASSWORD` set in the environment to build and notarize the signed disk images.
+Use `./deploy_mac.sh --notarize-only` to process existing signed images for the configured version without rebuilding.
+DMG submission can also use a Keychain profile set via `NOTARY_PROFILE`. Valid stapled tickets skip submission.
+Stapling updates each DMG in place. Distribute only after the signature, ticket and Gatekeeper checks pass.
